@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Map — Print Edition</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Yeseva+One&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400;1,600&family=Cinzel:wght@700;900&family=DM+Sans:wght@400;500;700&family=Cabin+Sketch:wght@400;700&family=Indie+Flower&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+<!-- Override Leaflet div icon styles immediately after its CSS loads -->
+<style>
+  .leaflet-div-icon { background: transparent !important; border: none !important; box-shadow: none !important; }
+  .leaflet-shadow-pane { display: none !important; }
+</style>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { overflow-x: auto; background: #111; }
+  body {
+    font-family: 'DM Sans', sans-serif;
+    color: var(--ink, #222);
+    background:
+      repeating-linear-gradient(45deg, transparent 0 8px, rgba(255,255,255,0.02) 8px 9px),
+      #111;
+    min-height: 100vh;
+    min-width: 2048px;
+    padding: 24px;
+  }
+
+  .sheet-wrap {
+    width: 2000px;
+  }
+
+  /* ── SHEET ── */
+  .sheet {
+    width: 2000px; flex-shrink: 0;
+    background: var(--parch, #f5f0e8);
+    border: 6px solid var(--frame, #444);
+    box-shadow:
+      inset 0 0 0 8px var(--parch, #f5f0e8),
+      inset 0 0 0 11px var(--inner-border, #bbb),
+      inset 0 0 0 13px var(--frame, #444),
+      0 24px 80px rgba(0,0,0,.6);
+    padding: 14px;
+    position: relative;
+  }
+
+
+  /* ── CARTOUCHE ── */
+  .cartouche {
+    text-align: center; padding: 6px 0 5px;
+    border-bottom: 1.5px solid var(--inner-border, #bbb);
+    margin-bottom: 16px; position: relative;
+    background: var(--cartouche-bg,
+      repeating-linear-gradient(0deg, transparent, transparent 28px, rgba(0,0,0,0.025) 28px, rgba(0,0,0,0.025) 29px),
+      repeating-linear-gradient(90deg, transparent, transparent 28px, rgba(0,0,0,0.025) 28px, rgba(0,0,0,0.025) 29px),
+      radial-gradient(ellipse at center, rgba(0,0,0,0.03), transparent 70%),
+      var(--parch, #f5f0e8));
+  }
+  .title-row { display: flex; align-items: center; justify-content: center; }
+  .cartouche .deco { color: var(--accent, #800); font-size: 22px; margin: 0 16px; }
+  .cartouche h1 {
+    display: inline-block;
+    font-family: 'Yeseva One', serif; font-weight: 400;
+    font-size: 42px; color: var(--ink, #222);
+    letter-spacing: 6px; line-height: 1; vertical-align: middle;
+  }
+  .cartouche .sub {
+    font-family: 'DM Sans', sans-serif; font-size: 10px;
+    color: var(--frame, #444); letter-spacing: 5px; margin-top: 3px;
+  }
+  .cartouche .free-badge {
+    position: absolute; top: 12px; left: 12px;
+    background: var(--accent, #800); color: var(--parch, #f5f0e8);
+    border: 2px solid var(--parch, #f5f0e8); border-radius: 50%;
+    width: 60px; height: 60px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-family: 'Cabin Sketch', cursive; font-weight: 700;
+    box-shadow: 0 3px 8px rgba(0,0,0,.4); transform: rotate(-8deg);
+  }
+  .cartouche .free-badge .free { font-size: 16px; line-height: 1; }
+  .cartouche .free-badge .take { font-size: 7px; letter-spacing: 1px; margin-top: 2px; opacity: 0.85; }
+  .cartouche .edition {
+    position: absolute; top: 18px; right: 18px;
+    border: 1.5px solid var(--navy, #444); color: var(--navy, #444);
+    font-family: 'Cabin Sketch', cursive; font-weight: 700;
+    font-size: 10px; letter-spacing: 2px;
+    padding: 3px 10px; border-radius: 14px; background: var(--parch, #f5f0e8);
+  }
+
+  /* ── BODY GRID ── */
+  .body { display: grid; grid-template-columns: 220px 1fr 220px; gap: 10px; align-items: stretch; }
+
+  /* ── HORIZONTAL RAILS (top / bottom of map) ── */
+  .h-rail { display: flex; flex-wrap: nowrap; gap: 4px; margin: 4px 0; align-items: stretch; min-height: 130px; position: relative; }
+  .h-rail::before {
+    content: '';
+    position: absolute; left: 36px; right: 0; top: 50%;
+    height: 2px; margin-top: -1px;
+    background: repeating-linear-gradient(to right, var(--frame, #444) 0 6px, transparent 6px 10px);
+    opacity: 0.35;
+    z-index: 0; pointer-events: none;
+  }
+  .h-rail .h-rail-head {
+    writing-mode: vertical-lr; transform: rotate(180deg);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--navy, #444) 80%, black), var(--navy, #444));
+    color: var(--parch, #f5f0e8);
+    font-family: 'Cinzel', serif; font-weight: 700;
+    font-size: 8px; letter-spacing: 1px;
+    text-align: center; padding: 10px 5px; border-radius: 4px;
+    white-space: nowrap; flex-shrink: 0; align-self: stretch;
+    border: 1.5px solid color-mix(in srgb, var(--navy, #444) 60%, white);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.15), 2px 0 6px rgba(0,0,0,0.2);
+  }
+  .h-rail .h-rail-head.eat    { background: linear-gradient(180deg, color-mix(in srgb, var(--accent, #800) 80%, black), var(--accent, #800)); border-color: color-mix(in srgb, var(--accent, #800) 60%, white); }
+  .h-rail .h-rail-head.do     { background: linear-gradient(180deg, color-mix(in srgb, var(--green, #484) 80%, black), var(--green, #484)); border-color: color-mix(in srgb, var(--green, #484) 60%, white); }
+  .h-rail .h-rail-head.coffee { background: linear-gradient(180deg, color-mix(in srgb, var(--cat-coffee, #4a2a08) 80%, black), var(--cat-coffee, #4a2a08)); border-color: color-mix(in srgb, var(--cat-coffee, #4a2a08) 60%, white); }
+  .h-rail .h-rail-head.fam    { background: linear-gradient(180deg, color-mix(in srgb, var(--cat-fam, #380a38) 80%, black), var(--cat-fam, #380a38)); border-color: color-mix(in srgb, var(--cat-fam, #380a38) 60%, white); }
+  .h-rail .ad { flex: 1; min-width: 0; height: auto; align-self: stretch; }
+
+  /* ── SIDE RAILS ── */
+  .rail { display: flex; flex-direction: column; gap: 8px; position: relative; }
+  .rail::before {
+    content: '';
+    position: absolute; top: 38px; bottom: 8px; left: 50%;
+    width: 2px; margin-left: -1px;
+    background: repeating-linear-gradient(to bottom, var(--frame, #444) 0 6px, transparent 6px 10px);
+    opacity: 0.35;
+    z-index: 0; pointer-events: none;
+  }
+  .rail-head {
+    background: linear-gradient(135deg, color-mix(in srgb, var(--navy, #444) 85%, black), var(--navy, #444));
+    color: var(--parch, #f5f0e8);
+    font-family: 'Cinzel', serif; font-weight: 700;
+    font-size: 11px; letter-spacing: 2px;
+    text-align: center; padding: 8px 10px; border-radius: 4px;
+    border: 1.5px solid color-mix(in srgb, var(--navy, #444) 60%, white);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.15), 0 2px 6px rgba(0,0,0,0.25);
+    position: relative; z-index: 1;
+  }
+  .rail-head.eat    { background: linear-gradient(135deg, color-mix(in srgb, var(--accent, #800) 85%, black), var(--accent, #800)); border-color: color-mix(in srgb, var(--accent, #800) 60%, white); }
+  .rail-head.do     { background: linear-gradient(135deg, color-mix(in srgb, var(--green, #484) 85%, black), var(--green, #484)); border-color: color-mix(in srgb, var(--green, #484) 60%, white); }
+  .rail-head.coffee { background: linear-gradient(135deg, color-mix(in srgb, var(--cat-coffee, #4a2a08) 85%, black), var(--cat-coffee, #4a2a08)); border-color: color-mix(in srgb, var(--cat-coffee, #4a2a08) 60%, white); }
+  .rail-head.fam    { background: linear-gradient(135deg, color-mix(in srgb, var(--cat-fam, #380a38) 85%, black), var(--cat-fam, #380a38)); border-color: color-mix(in srgb, var(--cat-fam, #380a38) 60%, white); }
+  .ad { position: relative; z-index: 1; }
+
+  .ad {
+    background: color-mix(in srgb, var(--parch, #f5f0e8) 60%, white);
+    border: 1.5px solid var(--inner-border, #bbb);
+    border-radius: 3px; padding: 8px 10px; position: relative;
+    overflow: hidden; text-align: center;
+    height: 150px;
+  }
+  .ad-color-bar {
+    position: absolute; top: 0; left: 0; right: 0;
+    height: 5px;
+    background: var(--cat-color, var(--frame, #444));
+    border-radius: 2px 2px 0 0;
+    z-index: 2;
+  }
+  .ad.has-img {
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+  }
+  .ad.logo-only {
+    background-size: contain;
+    background-position: center;
+  }
+  .ad.text-strip {
+    background-size: cover;
+    background-position: center center;
+    padding: 0;
+  }
+  .ad.text-strip.fit-contain {
+    background-size: 90%;
+    background-position: center 20%;
+    background-repeat: no-repeat;
+  }
+  .ad.text-strip .text-area {
+    position: absolute; bottom: 0; left: 0; right: 0;
+    background: white;
+    padding: 4px 8px;
+    border-top: 1px solid var(--inner-border, #bbb);
+  }
+  .ad.text-strip .text-area h3 { font-size: 12px; margin-bottom: 1px; }
+  .ad.text-strip .text-area .sub { font-size: 9px; margin-bottom: 0; }
+  .ad.text-strip .ad-num { z-index: 2; }
+  .ad.has-img::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: rgba(255,255,255,0.12);
+    border-radius: 3px;
+  }
+  .ad.has-img > * { position: relative; z-index: 1; }
+  .ad-num {
+    position: absolute; top: 4px; left: 4px;
+    width: 22px; height: 22px;
+    background: var(--cat-color, var(--frame, #444));
+    color: var(--parch, #f5f0e8);
+    border: 1.5px solid var(--parch, #f5f0e8); border-radius: 50%;
+    font-family: 'Cabin Sketch', cursive; font-weight: 700; font-size: 12px;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 1px 3px rgba(0,0,0,.3);
+  }
+  .ad-img { display: none; }
+  .ad h3 {
+    font-family: 'Yeseva One', serif; font-weight: 400;
+    font-size: 17px; color: var(--ink, #222);
+    line-height: 1.05; margin-bottom: 2px; margin-left: 0;
+  }
+  .ad .sub  { font-family: 'DM Sans', sans-serif; font-size: 11px; color: var(--frame, #444); line-height: 1.3; margin-bottom: 3px; }
+  .ad .meta { font-family: 'DM Sans', sans-serif; font-size: 9px; color: var(--frame, #555); line-height: 1.2; padding-top: 3px; }
+  .ad-price {
+    position: absolute; top: 6px; right: 6px; z-index: 3;
+    font-family: 'DM Sans', sans-serif; font-size: 9px; font-weight: 700;
+    color: var(--cat-color, var(--frame, #444));
+    background: rgba(255,255,255,0.88); border-radius: 3px;
+    padding: 1px 4px; letter-spacing: 0.5px;
+    border: 1px solid var(--cat-color, var(--inner-border, #ccc));
+    line-height: 1.4;
+  }
+  .ad-tags {
+    display: flex; gap: 3px; flex-wrap: wrap; justify-content: center;
+    margin-top: 4px;
+  }
+  .ad-tag {
+    font-size: 9px; line-height: 1;
+    background: var(--parch-dark, #e8e0d4);
+    border-radius: 3px; padding: 2px 4px;
+    color: var(--ink, #222);
+    white-space: nowrap;
+  }
+
+  /* ── MAP COLUMN ── */
+  .map-col { display: flex; flex-direction: column; gap: 8px; }
+  .map-below { display: flex; flex-direction: column; flex: 1; }
+  .map-below .h-rail { margin: 0; flex: 1; height: auto; min-height: 130px; }
+  .map-below .h-rail .ad { height: auto; align-self: stretch; }
+
+  /* ── MAP AREA ── */
+  .map-area {
+    border: 3px solid var(--frame, #444); border-radius: 3px;
+    overflow: hidden; background: var(--parch, #f5f0e8); position: relative;
+    box-shadow: inset 0 0 30px rgba(0,0,0,0.15);
+  }
+  #map { height: 520px; width: 100%; }
+  .leaflet-control-container, .leaflet-control-zoom { display: none !important; }
+  .leaflet-control-attribution { font-size: 8px; opacity: 0.4; }
+  .leaflet-div-icon { background: none !important; border: none !important; box-shadow: none !important; outline: none !important; }
+  html body .leaflet-pane .leaflet-div-icon { background: transparent !important; border: none !important; }
+  .leaflet-tile-pane {
+    filter: var(--tile-filter, none);
+    mix-blend-mode: var(--tile-blend, normal);
+    opacity: var(--tile-opa, 1);
+  }
+  .map-area::after {
+    content: ''; position: absolute; inset: 0;
+    background: radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,0.15) 100%);
+    pointer-events: none; z-index: 401;
+  }
+  .compass-corner {
+    position: absolute; bottom: 14px; right: 16px;
+    z-index: 500; width: 84px; height: 84px; pointer-events: none; opacity: 0.92;
+  }
+
+  /* ── INFO PANEL (right column) ── */
+  .info-panel {
+    display: flex; flex-direction: column; gap: 10px;
+    height: 100%;
+  }
+  .info-block {
+    background: color-mix(in srgb, var(--parch, #f5f0e8) 70%, white);
+    border: 1.5px solid var(--inner-border, #bbb);
+    border-radius: 5px; padding: 12px 10px; text-align: center;
+  }
+  .info-block.accent-block {
+    background: var(--frame, #444); color: var(--parch, #f5f0e8);
+  }
+  .info-block-head {
+    font-family: 'Cinzel', serif; font-weight: 700;
+    font-size: 10px; letter-spacing: 2px; text-transform: uppercase;
+    color: var(--accent, #800); margin-bottom: 8px;
+  }
+  .info-block.accent-block .info-block-head { color: var(--parch, #f5f0e8); opacity: 0.7; }
+  .info-qr-img {
+    width: 120px; height: 120px; display: block; margin: 0 auto 8px;
+    border: 2px solid var(--frame, #444); border-radius: 4px;
+    background: white; padding: 3px;
+  }
+  .info-qr-cta {
+    font-family: 'Cabin Sketch', cursive; font-weight: 700;
+    font-size: 14px; color: var(--accent, #800); letter-spacing: 1px;
+    margin-bottom: 4px;
+  }
+  .info-qr-sub {
+    font-family: 'Lato', sans-serif; font-size: 10px;
+    color: var(--frame, #444); line-height: 1.4;
+  }
+  .info-legend { display: flex; flex-direction: column; gap: 6px; text-align: left; }
+  .info-legend .item {
+    display: flex; align-items: center; gap: 7px;
+    font-family: 'Lato', sans-serif; font-weight: 700; font-size: 11px;
+    color: var(--ink, #222);
+  }
+  .info-legend .dot {
+    width: 14px; height: 14px; flex-shrink: 0;
+    border-radius: 3px; border: 1.5px solid rgba(0,0,0,0.2);
+  }
+  .info-tip {
+    font-family: 'Patrick Hand', cursive; font-size: 12px;
+    line-height: 1.5; color: var(--frame, #444); text-align: left;
+  }
+  .info-tip strong { font-family: 'Cabin Sketch', cursive; color: var(--accent, #800); font-size: 13px; }
+  .info-credit {
+    font-family: 'Lato', sans-serif; font-size: 10px;
+    color: var(--parch, #f5f0e8); opacity: 0.8; line-height: 1.5;
+    letter-spacing: 0.5px;
+  }
+  .info-credit strong { font-family: 'Cabin Sketch', cursive; font-size: 13px; opacity: 1; }
+
+  /* ── MARKERS ── */
+  .biz-marker {
+    background: transparent !important; border: none !important;
+    width: 26px; height: 26px;
+    display: flex; align-items: center; justify-content: center;
+    position: relative;
+    overflow: hidden;
+    clip-path: circle(50% at 50% 50%);
+  }
+  .biz-marker .pin-body {
+    width: 26px; height: 26px; border-radius: 50%;
+    background: var(--cat-color, var(--frame, #444));
+    border: 2px solid #fff;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .biz-marker .pin-inner {
+    font-size: 11px; font-weight: 700; line-height: 1;
+    color: #fff; font-family: 'DM Sans', sans-serif;
+  }
+  .biz-marker .pin-tip { display: none; }
+  .street-label {
+    font-family: 'Indie Flower', cursive;
+    font-size: 11px; font-weight: 400;
+    letter-spacing: 0.3px;
+    color: #555;
+    white-space: nowrap;
+    pointer-events: none;
+    text-shadow: 0 0 4px #fff, 0 0 4px #fff, 0 0 4px #fff;
+  }
+  .landmark-label {
+    display: flex; align-items: center; gap: 3px;
+    pointer-events: none;
+  }
+  .landmark-icon { font-size: 10px; line-height: 1; }
+  .landmark-name {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 8px; font-weight: 500;
+    color: #444;
+    white-space: nowrap;
+    text-shadow: 0 0 3px #fff, 0 0 3px #fff;
+  }
+  .area-label {
+    background: color-mix(in srgb, var(--parch, #f5f0e8) 92%, transparent);
+    border: 1px solid var(--inner-border, #bbb);
+    border-radius: 10px;
+    padding: 2px 8px;
+    font-family: 'Cinzel', serif;
+    font-size: 9px; font-weight: 700;
+    letter-spacing: 1.5px; text-transform: uppercase;
+    color: var(--frame, #444);
+    white-space: nowrap;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.15);
+    pointer-events: none;
+    z-index: 1000 !important;
+    position: relative;
+  }
+  .leaflet-tooltip.biz-tip {
+    background: color-mix(in srgb, var(--parch, #f5f0e8) 96%, transparent);
+    border: 1.5px solid var(--frame, #444); border-radius: 3px;
+    box-shadow: 0 2px 6px rgba(0,0,0,.25); padding: 3px 7px;
+    font-family: 'Caveat', cursive; font-weight: 700; font-size: 16px;
+    color: var(--ink, #222); white-space: nowrap;
+  }
+  .leaflet-tooltip.biz-tip::before { border-right-color: var(--frame, #444); }
+
+  /* ── BOTTOM STRIP ── */
+  .bottom-strip {
+    margin-top: 8px;
+    background: linear-gradient(to bottom, var(--parch, #f5f0e8), var(--parch-dark, #ddd));
+    border: 2px solid var(--frame, #444); border-radius: 4px;
+    padding: 10px 16px;
+    display: flex; gap: 18px; align-items: center; justify-content: space-between;
+  }
+  .credit { font-family: 'Patrick Hand', cursive; font-size: 12px; color: var(--frame, #444); letter-spacing: 1px; }
+
+  /* footer info items */
+  .footer-qr { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+  .footer-qr img { width: 64px; height: 64px; border: 1.5px solid var(--frame,#444); border-radius: 4px; background: white; padding: 2px; }
+  .footer-qr-text { font-family: 'DM Sans', sans-serif; line-height: 1.4; }
+  .footer-qr-title { font-family: 'Yeseva One', serif; font-weight: 400; font-size: 14px; color: var(--accent, #800); }
+  .footer-qr-sub { font-size: 11px; color: var(--frame, #444); max-width: 160px; }
+
+  .footer-legend { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .footer-legend .item { display: inline-flex; align-items: center; gap: 5px; font-family: 'Lato', sans-serif; font-weight: 700; font-size: 11px; color: var(--ink, #222); }
+  .footer-legend .dot { width: 13px; height: 13px; border-radius: 3px; border: 1.5px solid rgba(0,0,0,0.2); flex-shrink: 0; }
+  .tag-legend {
+    display: flex; flex-wrap: wrap; gap: 5px 10px; align-items: center;
+    padding: 6px 10px;
+    background: var(--parch-dark, #e8e0d4);
+    border-radius: 5px;
+    border: 1px solid var(--inner-border, #ccc);
+    margin-bottom: 6px;
+  }
+  .tag-legend-label {
+    font-family: 'DM Sans', sans-serif; font-size: 9px; font-weight: 700;
+    letter-spacing: 1.5px; text-transform: uppercase;
+    color: var(--frame, #444); margin-right: 4px; flex-shrink: 0;
+  }
+  .tag-legend-item {
+    font-family: 'DM Sans', sans-serif; font-size: 9px;
+    color: var(--ink, #222); white-space: nowrap;
+  }
+
+  .footer-tip { font-family: 'DM Sans', sans-serif; font-size: 12px; color: var(--frame, #444); line-height: 1.5; border-left: 1.5px dashed var(--inner-border,#bbb); padding-left: 14px; }
+  .footer-tip strong { font-family: 'Yeseva One', serif; color: var(--accent, #800); font-size: 13px; }
+
+  .footer-credit { font-family: 'Yeseva One', serif; font-size: 11px; color: var(--frame, #444); letter-spacing: 1px; text-align: right; border-left: 1.5px dashed var(--inner-border,#bbb); padding-left: 14px; flex-shrink: 0; }
+  .footer-promo { margin-top: 6px; font-family: 'DM Sans', sans-serif; font-size: 10px; color: var(--accent, #800); letter-spacing: 0.5px; }
+
+  /* ── PRINT BAR ── */
+  .print-bar { position: fixed; top: 12px; right: 12px; z-index: 9999; display: flex; gap: 8px; }
+  .print-bar button, .print-bar a {
+    font-family: 'Cabin Sketch', cursive; font-weight: 700; font-size: 13px; letter-spacing: 2px;
+    background: var(--accent, #800); color: var(--parch, #f5f0e8);
+    border: 2px solid var(--parch, #f5f0e8);
+    padding: 8px 14px; border-radius: 4px; cursor: pointer; text-decoration: none;
+    box-shadow: 0 3px 10px rgba(0,0,0,.4);
+  }
+  .print-bar a { background: var(--frame, #444); }
+  .print-bar button:hover { opacity: 0.88; }
+
+  @page { size: 19in 13in landscape; margin: 0.25in; }
+  @media print {
+    html, body { background: #fff !important; padding: 0 !important; margin: 0 !important; display: block !important; }
+    .sheet { box-shadow: none; border-width: 4px; width: 100%; max-width: none; page-break-inside: avoid; }
+    .print-bar { display: none !important; }
+    .h-rail { flex-wrap: nowrap !important; align-items: stretch !important; margin: 2px 0 !important; }
+    .h-rail .ad { min-height: 70px !important; }
+    #map { height: 480px !important; }
+    .body { align-items: stretch !important; }
+    .map-col { display: flex !important; flex-direction: column !important; }
+    .map-below { flex: 1 !important; display: flex !important; flex-direction: column !important; }
+    .map-below .h-rail { flex: 1 !important; height: auto !important; }
+    /* Force Chrome to print background colors correctly */
+    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    /* Remove dark squares around map pins when printing */
+    .leaflet-div-icon { background: transparent !important; border: none !important; box-shadow: none !important; }
+    .leaflet-shadow-pane { display: none !important; }
+    .biz-marker .pin-body { box-shadow: none !important; }
+  }
+</style>
+</head>
+<body>
+<script>
+/* Resolve region + optional theme from URL */
+const regionId = (() => {
+  const p = new URLSearchParams(location.search).get('region') || 'rock-hill';
+  return /^[a-z0-9-]+$/.test(p) ? p : 'rock-hill';
+})();
+const themeId = new URLSearchParams(location.search).get('theme') || null;
+document.write('<script src="regions/' + regionId + '.js"><\/script>');
+</script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+  integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+(function () {
+  const R = window.REGION;
+  if (!R) { document.body.innerHTML = '<p style="color:red;padding:2rem">Region data failed to load.</p>'; return; }
+
+  /* Apply palette — merge theme override if present */
+  const palette = Object.assign({}, R.palette, (themeId && R.themes && R.themes[themeId]) || {});
+  /* Derive cat-color CSS vars for rail heads from cats object */
+  if (R.cats) {
+    palette['--cat-coffee'] = R.cats.coffee || palette['--cat-coffee'] || '#4a2a08';
+    palette['--cat-fam']    = R.cats.family  || palette['--cat-fam']   || '#380a38';
+  }
+  const root = document.documentElement;
+  Object.entries(palette).forEach(([k, v]) => root.style.setProperty(k, v));
+
+  document.title = R.name + ' — Print Edition';
+
+  /* Build a lookup map by number for quick rail rendering */
+  const byNum = {};
+  R.places.forEach(p => { byNum[p.n] = p; });
+
+  const tagIcons = { date:'🌙 Date night', family:'👨‍👩‍👧 Families', outdoor:'☀️ Outdoor seating', kids:'🧒 Kid-friendly', livemusic:'🎵 Live music', brunch:'🥂 Brunch', local:'⭐ Local fave', dogs:'🐾 Dog-friendly', scenic:'🌿 Scenic' };
+
+  /* Render a single rail section */
+  function renderSection({ head, cls, nums }) {
+    const ads = nums.map(n => {
+      const pl = byNum[n];
+      if (!pl) return '';
+      const col = R.cats[pl.cat] || 'var(--frame)';
+      const logoSize = pl.logoScale || (pl.fitContain ? '90%' : 'contain');
+      const bgPos = pl.bgPosition || null;
+      const bgSz = pl.bgSize || null;
+      const imgStyle = pl.img ? `background-image:url('${pl.img}');${pl.logoOnly ? `background-size:${logoSize};background-position:${bgPos||'center'};background-repeat:no-repeat;` : `${bgPos ? `background-position:${bgPos} !important;` : ''}${bgSz ? `background-size:${bgSz};background-repeat:no-repeat;` : ''}`}` : '';
+      const bgColorStyle = pl.bgColor ? `background-color:${pl.bgColor};` : '';
+      const useStrip = pl.img && !pl.logoOnly;
+      const priceHtml = pl.price ? `<span class="ad-price">${pl.price}</span>` : '';
+      const tagsHtml = pl.tags?.length ? `<div class="ad-tags">${pl.tags.map(t => tagIcons[t] ? `<span class="ad-tag">${tagIcons[t]}</span>` : '').join('')}</div>` : '';
+      return `<div class="ad${pl.img ? (useStrip ? ' text-strip' : ' logo-only') : ''}${pl.logoOnly ? ' logo-only' : ''}${pl.fitContain ? ' fit-contain' : ''}" style="--cat-color:${col};${bgColorStyle}${imgStyle}">
+        <div class="ad-color-bar"></div>
+        <span class="ad-num">${pl.n}</span>
+        ${priceHtml}
+        ${pl.logoOnly
+          ? `<div class="meta" style="position:absolute;bottom:6px;left:8px;right:8px;">${pl.meta || ''}</div>`
+          : useStrip
+            ? `<div class="text-area"><h3>${pl.name}</h3><div class="sub">${pl.short || ''}</div>${tagsHtml}<div class="meta">${pl.meta || ''}</div></div>`
+            : `<h3>${pl.name}</h3><div class="sub">${pl.short || ''}</div>${tagsHtml}<div class="meta">${pl.meta || ''}</div>`}
+      </div>`;
+    }).join('');
+    return `<div class="rail-head ${cls}">${head}</div>${ads}`;
+  }
+
+  /* Render a horizontal strip of sections */
+  function renderHRail(sections) {
+    if (!sections || !sections.length) return '';
+    const inner = sections.map(({ head, cls, nums, lightText }) => {
+      const ads = nums.map(n => {
+        const pl = byNum[n];
+        if (!pl) return '';
+        const col = R.cats[pl.cat] || 'var(--frame)';
+        const logoSize2 = pl.logoScale || 'contain';
+        const bgPos2 = pl.bgPosition || null;
+        const imgStyle = pl.img ? `background-image:url('${pl.img}');${pl.logoOnly ? `background-size:${logoSize2};background-position:center;background-repeat:no-repeat;` : `${bgPos2 ? `background-position:${bgPos2} !important;` : ''}`}` : '';
+        const bgColorStyle = pl.bgColor ? `background-color:${pl.bgColor};` : '';
+        const useStrip = pl.img && !pl.logoOnly;
+        const priceHtml2 = pl.price ? `<span class="ad-price">${pl.price}</span>` : '';
+        const tagsHtml2 = pl.tags?.length ? `<div class="ad-tags">${pl.tags.map(t => tagIcons[t] ? `<span class="ad-tag">${tagIcons[t]}</span>` : '').join('')}</div>` : '';
+        return `<div class="ad${pl.img ? (useStrip ? ' text-strip' : ' logo-only') : ''}${pl.logoOnly ? ' logo-only' : ''}" style="--cat-color:${col};${bgColorStyle}${imgStyle}">
+          <div class="ad-color-bar"></div>
+          <span class="ad-num">${pl.n}</span>
+          ${priceHtml2}
+          ${pl.logoOnly
+            ? `<div class="meta" style="position:absolute;bottom:6px;left:8px;right:8px;">${pl.meta || ''}</div>`
+            : useStrip
+              ? `<div class="text-area"><h3>${pl.name}</h3><div class="sub">${pl.short || ''}</div>${tagsHtml2}<div class="meta">${pl.meta || ''}</div></div>`
+              : `<h3>${pl.name}</h3><div class="sub">${pl.short || ''}</div>${tagsHtml2}<div class="meta">${pl.meta || ''}</div>`
+          }
+        </div>`;
+      }).join('');
+      return `<div class="h-rail-head ${cls}">${head}</div>${ads}`;
+    }).join('');
+    return `<div class="h-rail">${inner}</div>`;
+  }
+
+  const leftHtml   = (R.printRails.left  || []).map(renderSection).join('');
+  const rightHtml  = (R.printRails.right || []).map(renderSection).join('');
+  const topHtml    = renderHRail(R.printRails.top);
+  const bottomHtml = renderHRail(R.printRails.bottom);
+
+  const legendHtml = R.legend.map(({ color, label }) =>
+    `<div class="item"><span class="dot" style="background:${color}"></span>${label}</div>`
+  ).join('');
+
+  /* QR code pointing to the interactive version */
+  const qrTarget = encodeURIComponent(`https://leisurelymaps.com/map.html?region=${R.id}`);
+  const inkHex = (palette['--ink'] || '#222').replace('#', '');
+  const parchHex = (palette['--parch'] || '#f5f0e8').replace('#', '');
+  const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${qrTarget}&color=${inkHex}&bgcolor=${parchHex}&qzone=1&format=svg`;
+
+  document.body.innerHTML = `
+    <div class="print-bar">
+      <a href="index.html">← Gallery</a>
+      <button onclick="this.textContent='⏳ Loading…'; setTimeout(() => { this.textContent='🖨 Print'; window.print(); }, 2000)">🖨 Print</button>
+    </div>
+    <div class="sheet-wrap"><div class="sheet">
+      <header class="cartouche">
+        <div class="free-badge"><div class="free">FREE</div><div class="take">TAKE ONE</div></div>
+        <span class="edition">2026 EDITION</span>
+        <div class="title-row"><span class="deco">✦</span><h1>${R.name}</h1><span class="deco">✦</span></div>
+        <div class="sub">${R.sub}</div>
+      </header>
+      ${topHtml}
+      <div class="body">
+        <aside class="rail">${leftHtml}</aside>
+        <div class="map-col">
+          <main class="map-area">
+            <div id="map"></div>
+            <img class="compass-corner" src="assets/compass-rose.svg" alt="" onerror="this.style.display='none'">
+          </main>
+          <div class="map-below">${renderHRail(R.printRails.mapBelow || [])}</div>
+        </div>
+        <aside class="rail">${rightHtml}</aside>
+      </div>
+      ${bottomHtml}
+      <div class="tag-legend">
+        <span class="tag-legend-label">Key</span>
+        <span class="tag-legend-item">🌙 Date night</span>
+        <span class="tag-legend-item">👨‍👩‍👧 Families</span>
+        <span class="tag-legend-item">🧒 Kid-friendly</span>
+        <span class="tag-legend-item">☀️ Outdoor seating</span>
+        <span class="tag-legend-item">🎵 Live music</span>
+        <span class="tag-legend-item">🥂 Brunch</span>
+        <span class="tag-legend-item">⭐ Local fave</span>
+        <span class="tag-legend-item">🐾 Dog-friendly</span>
+        <span class="tag-legend-item">🌿 Scenic</span>
+        <span class="tag-legend-item">$ Inexpensive &nbsp; $$ Moderate &nbsp; $$$ Upscale</span>
+      </div>
+      <div class="bottom-strip">
+        <div class="footer-qr">
+          <img src="${qrSrc}" alt="QR code">
+          <div class="footer-qr-text">
+            <div class="footer-qr-title">Interactive Map</div>
+            <div class="footer-qr-sub">Scan for turn-by-turn directions in Apple or Google Maps.</div>
+          </div>
+        </div>
+        <div class="footer-legend">${legendHtml}</div>
+        <div class="footer-tip">Each number matches a card around the map.<br><strong>↔ 5 min walk</strong> ≈ 1 city block</div>
+        <div class="footer-credit">${R.credit}<div class="footer-promo">Find our other local area maps at leisurelymaps.com</div></div>
+      </div>
+    </div></div>`;
+
+
+  /* Locked-down map — no interaction */
+  const map = L.map('map', {
+    zoomControl: false, dragging: false, touchZoom: false,
+    doubleClickZoom: false, scrollWheelZoom: false,
+    boxZoom: false, keyboard: false, tap: false, zoomSnap: 0,
+  }).setView(R.printCenter || R.center, R.printZoom || R.zoom);
+
+  const tileUrl = R.tileUrl || 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}';
+  const tileAttrib = R.tileAttrib || '© Esri, HERE, Garmin, © OpenStreetMap contributors';
+  const tileOpts = { maxZoom: 18, attribution: tileAttrib };
+  L.tileLayer(tileUrl, tileOpts).addTo(map);
+
+
+  /* Landmarks */
+  const landmarkIcons = { school: '🎓', hospital: '🏥', church: '⛪', gov: '🏛', duck: '🦆', golf: '⛳', kayak: '🚣', parking: '🅿' };
+  (R.landmarks || []).forEach(({ lat, lon, name, type }) => {
+    const emoji = landmarkIcons[type] || '📍';
+    const html = `<div class="landmark-label"><span class="landmark-icon">${emoji}</span><span class="landmark-name">${name}</span></div>`;
+    const icon = L.divIcon({ html, className: '', iconAnchor: [0, 8] });
+    L.marker([lat, lon], { icon, interactive: false, zIndexOffset: 100 }).addTo(map);
+  });
+
+  /* Street labels */
+  (R.streetLabels || []).forEach(({ lat, lon, name, rotate = 0 }) => {
+    const html = `<div class="street-label" style="transform:rotate(${rotate}deg)">${name}</div>`;
+    const icon = L.divIcon({ html, className: '', iconAnchor: [0, 0] });
+    L.marker([lat, lon], { icon, interactive: false, zIndexOffset: 500 }).addTo(map);
+  });
+
+  /* Area labels */
+  (R.areaLabels || []).forEach(({ lat, lon, name }) => {
+    const html = `<div class="area-label">${name}</div>`;
+    const icon = L.divIcon({ html, className: '', iconAnchor: [0, 0] });
+    L.marker([lat, lon], { icon, interactive: false, zIndexOffset: 2000 }).addTo(map);
+  });
+
+  const catIcons = { outdoor: '🌿', food: '🍽', coffee: '☕', arts: '✨', family: '🎉' };
+
+  /* Spread overlapping markers and draw leader lines */
+  const CLUSTER_PX = 28; // pixels — markers closer than this get spread
+  const SPREAD_PX  = 26; // how far to push them apart
+
+  // Wait for map to be ready, then place markers
+  map.whenReady(() => {
+    // Collect pixel positions
+    const positions = R.places.map(pl => {
+      const pt = map.latLngToContainerPoint([pl.lat, pl.lon]);
+      return { pl, origPt: pt.clone(), dispPt: pt.clone() };
+    });
+
+    // Iteratively spread overlapping markers
+    for (let iter = 0; iter < 5; iter++) {
+      for (let i = 0; i < positions.length; i++) {
+        for (let j = i + 1; j < positions.length; j++) {
+          const a = positions[i], b = positions[j];
+          const dx = b.dispPt.x - a.dispPt.x;
+          const dy = b.dispPt.y - a.dispPt.y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist < CLUSTER_PX && dist > 0) {
+            const push = (CLUSTER_PX - dist) / 2 + 2;
+            const nx = dx / dist, ny = dy / dist;
+            a.dispPt.x -= nx * push; a.dispPt.y -= ny * push;
+            b.dispPt.x += nx * push; b.dispPt.y += ny * push;
+          } else if (dist === 0) {
+            a.dispPt.x -= SPREAD_PX / 2; b.dispPt.x += SPREAD_PX / 2;
+          }
+        }
+      }
+    }
+
+    // Place markers and leader lines
+    positions.forEach(({ pl, origPt, dispPt }) => {
+      const col = R.cats[pl.cat] || '#444';
+      const icon_emoji = catIcons[pl.cat] || '📍';
+      const moved = Math.abs(dispPt.x - origPt.x) > 2 || Math.abs(dispPt.y - origPt.y) > 2;
+
+      // Leader line from pin tip to actual location
+      if (moved) {
+        const origLL = map.containerPointToLatLng(origPt);
+        const dispLL = map.containerPointToLatLng(dispPt);
+        L.polyline([origLL, dispLL], {
+          color: col, weight: 1.5, opacity: 0.6, dashArray: '3,3'
+        }).addTo(map);
+        // Small dot at actual location
+        L.circleMarker(origLL, {
+          radius: 3, color: col, fillColor: col, fillOpacity: 1, weight: 1.5
+        }).addTo(map);
+      }
+
+      const dispLL = map.containerPointToLatLng(dispPt);
+      const html = `<div class="biz-marker" style="--cat-color:${col}"><div class="pin-body"><div class="pin-inner">${pl.n}</div></div><div class="pin-tip"></div></div>`;
+      const icon = L.divIcon({ html, className: '', iconSize: [26, 26], iconAnchor: [13, 13] });
+      L.marker(dispLL, { icon })
+        .addTo(map)
+        .bindTooltip(`<b>${pl.n}.</b> ${pl.name}`, { className: 'biz-tip' });
+    });
+  });
+
+
+  // Fix Leaflet div icon dark squares when printing
+  function fixPrintMarkers() {
+    document.querySelectorAll('.leaflet-div-icon, .leaflet-marker-icon, .leaflet-marker-shadow').forEach(el => {
+      el.style.cssText += ';background:transparent!important;border:none!important;box-shadow:none!important;outline:none!important;';
+    });
+    const shadowPane = document.querySelector('.leaflet-shadow-pane');
+    if (shadowPane) shadowPane.style.display = 'none';
+  }
+  window.addEventListener('beforeprint', fixPrintMarkers);
+  if (window.matchMedia) window.matchMedia('print').addEventListener('change', e => { if (e.matches) fixPrintMarkers(); });
+
+})();
+</script>
+</body>
+</html>
